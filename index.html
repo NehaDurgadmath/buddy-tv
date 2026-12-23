@@ -27,6 +27,7 @@ button.solid{background:var(--ink);color:var(--paper)}
 .talk #mouth{animation:talk .22s infinite alternate;transform-box:fill-box;transform-origin:top}
 @keyframes talk{to{transform:scaleY(2.1)}}
 #say{margin:0;text-align:center;font-weight:700;font-size:clamp(18px,3.6vmin + 4px,28px);line-height:1.2;max-height:4.9em;overflow:auto;text-wrap:balance;max-width:30em}
+#say{scrollbar-width:none}
 #gear{position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px}
 /* The TV */
 #tv{position:relative;width:100%;max-width:calc((100vh - 150px)*16/9);background:#7a3b2e;border-radius:26px;padding:12px 12px 8px;transform-origin:50% 100%}
@@ -40,7 +41,7 @@ button.solid{background:var(--ink);color:var(--paper)}
 #keys button{background:#ffd9a8;min-height:44px;padding:0 13px}
 .on #stage{padding-top:calc(44px + env(safe-area-inset-top));align-content:center}
 @media(orientation:landscape){.on #stage{grid-template-columns:minmax(0,1fr) minmax(0,2.1fr)}.on #pet{width:min(100%,58vh)}.on #tv{justify-self:center}.on #say{font-size:clamp(16px,4.4vh,24px)}}
-@media(orientation:portrait){#tv{order:-1;max-width:none}.on #pet{width:min(58vw,32vh)}}
+@media(orientation:portrait){.on #gear{top:auto;bottom:calc(12px + env(safe-area-inset-bottom))}#tv{order:-1;max-width:none}.on #pet{width:min(58vw,32vh)}}
 @media(orientation:landscape){.on #gear{right:auto;left:12px}#keys{flex-wrap:nowrap;gap:4px}#keys button{padding:0 9px;font-size:15px;white-space:nowrap}}
 .big #gear{display:none}.big #buddy{display:none}.big #stage{grid-template-columns:1fr!important;padding:6px}.big #tv{max-width:calc((100vh - 84px)*16/9)}.big #tv::before,.big #tv::after{display:none}
 .sheet{position:fixed;inset:0;background:var(--skin);overflow:auto;padding:24px;z-index:3}
@@ -75,7 +76,8 @@ const FACE='<svg viewBox="0 0 120 78" aria-hidden="true"><g class="eye"><ellipse
 $('pet').innerHTML=FACE;
 
 /* What to play. Known sets play at once; anything else is searched on YouTube. */
-const HOME_SETS={'nia gaming':{list:'UUeGPzxyeSENd0RvbqgU0OKA'}}; // uploads of @NiaGaming2110
+// @NiaGaming2110: the list needs the search key to stay fresh; without it, these videos play
+const HOME_SETS={'nia gaming':{list:'UUeGPzxyeSENd0RvbqgU0OKA',v:['MqTe_vCM2Mk','lOsTWWDjeek','yLR3k-9L9dU','rFKKXnGRT6g','BTzg6Rqannc','-d6mF7REcqI','ZO2NQgKTOsE','RgTk8duBmpM','yeMa62ZdpPs']}};
 let sets=store.get('sets',{}),now='',started=false,asking=false,ask=Q.get('ask')==='1',first=(Q.get('q')||'').slice(0,100);
 {const v=(Q.get('v')||'').split(',').filter(x=>/^[\w-]{11}$/.test(x)).slice(0,30),list=Q.get('list')||'',n=(Q.get('name')||'videos').toLowerCase().slice(0,60);
  if(v.length||/^[\w-]{10,60}$/.test(list)){sets[n]=v.length?{v}:{list};first=n;store.set('sets',sets)}}
@@ -106,8 +108,16 @@ async function find(k){
 
 /* Player */
 let yt=null,ready=false,vol=store.get('vol',70),fails=0,current=null;
-function start(n,s){
-  now=n;current=s;fails=0;show('Playing '+n);
+// YouTube's player often won't start a whole channel or playlist, but it plays a list of videos fine, so fetch the videos
+async function videosIn(s){
+  const key=store.get('key','');
+  if(s.list&&key)try{const r=await fetch('https://www.googleapis.com/youtube/v3/playlistItems?'+new URLSearchParams({part:'contentDetails',maxResults:50,playlistId:s.list,key}));
+    const v=((await r.json()).items||[]).map(x=>x.contentDetails?.videoId).filter(x=>/^[\w-]{11}$/.test(x||''));if(v.length)return v}catch{}
+  return s.v;
+}
+async function start(n,s){
+  now=n;fails=0;show('Playing '+n);
+  const v=await videosIn(s);if(now!==n)return;current=v?{v}:s;
   const tv=$('tv');if(tv.hidden){tv.hidden=false;tv.className='pop';document.body.classList.add('on')}
   yt?load():makePlayer();
 }
